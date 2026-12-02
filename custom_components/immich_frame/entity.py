@@ -32,6 +32,7 @@ class ImmichFrameEntity(CoordinatorEntity[ImmichFrameCoordinator]):
         super().__init__(coordinator)
         self.config_entry = config_entry
         self._cancel_refresh: CALLBACK_TYPE | None = None
+        self._last_command_at: float | None = None
         self._attr_name = name
         self._attr_unique_id = f"{config_entry.entry_id}_{key}"
 
@@ -70,6 +71,14 @@ class ImmichFrameEntity(CoordinatorEntity[ImmichFrameCoordinator]):
             self._cancel_refresh = None
         await super().async_will_remove_from_hass()
 
+    def _status_predates_last_command(self) -> bool:
+        """Return whether the latest report may have been taken before the last command took effect."""
+        return (
+            self._last_command_at is not None
+            and self.coordinator.last_fetch_started
+            < self._last_command_at + STATUS_REFRESH_DELAY
+        )
+
     def _schedule_status_refresh(self) -> None:
         if not self.coordinator.supports_status:
             return
@@ -105,4 +114,5 @@ class ImmichFrameEntity(CoordinatorEntity[ImmichFrameCoordinator]):
                 f"Unable to communicate with Immich Frame at {url}"
             ) from err
 
+        self._last_command_at = self.hass.loop.time()
         self._schedule_status_refresh()

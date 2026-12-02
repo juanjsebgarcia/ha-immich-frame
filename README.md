@@ -34,9 +34,9 @@ Newer builds of the Android app expose a `/status` endpoint. When a frame has it
 - shows whether the slideshow is playing or paused, rather than assuming it (native mode only; the app cannot see this in WebView mode)
 - shows the current photo's location and date on the Slideshow entity
 - adds **Screen on** and **Playing video** binary sensors
-- adds an **Uptime** diagnostic sensor, which drops back to zero when the app restarts
+- adds a **Last restart** diagnostic sensor, which moves forward when the app restarts
 
-Frames without `/status` keep working exactly as before, with assumed state and no extra sensors. If a frame gains `/status` through an app update, reload the integration to pick up the new sensors.
+Frames without `/status` keep working exactly as before, with assumed state and no extra sensors. If a frame gains `/status` through an app update, or was unreachable when Home Assistant started, the integration reloads itself to add the new sensors once the frame answers.
 
 > [!NOTE]
 > `/status` is not in a released version of the app yet. It is proposed in [ImmichFrame_Android#75](https://github.com/immichFrame/ImmichFrame_Android/pull/75).

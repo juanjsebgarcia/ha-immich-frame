@@ -65,7 +65,11 @@ class ImmichFrameLight(ImmichFrameEntity, LightEntity):
         brightness = status.get("brightness")
         if not self._attr_is_on:
             self._attr_brightness = 0
-        elif isinstance(brightness, (int, float)) and brightness >= 0:
+        elif not isinstance(brightness, (int, float)):
+            # No level in the report: keep the last known level and effect
+            if not self._attr_brightness:
+                self._attr_brightness = 255
+        elif brightness >= 0:
             self._attr_brightness = round(min(brightness, 1.0) * 255)
             self._attr_effect = EFFECT_OFF
         else:
@@ -75,7 +79,9 @@ class ImmichFrameLight(ImmichFrameEntity, LightEntity):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        self._apply_status()
+        # A report taken just before a command took effect would undo its optimistic state
+        if not self._status_predates_last_command():
+            self._apply_status()
         super()._handle_coordinator_update()
 
     async def async_turn_on(self, **kwargs) -> None:

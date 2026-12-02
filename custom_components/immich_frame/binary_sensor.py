@@ -39,6 +39,7 @@ async def async_setup_entry(
 class ImmichFrameBinarySensor(ImmichFrameEntity, BinarySensorEntity):
     """Immich Frame binary sensor entity."""
 
+    _attr_has_entity_name = True
     entity_description: BinarySensorEntityDescription
 
     def __init__(

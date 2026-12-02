@@ -10,6 +10,7 @@ from homeassistant.components.media_player import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .coordinator import ImmichFrameCoordinator
@@ -31,9 +32,10 @@ class ImmichFrameSlideshow(ImmichFrameEntity, MediaPlayerEntity):
 
     This gives play, pause, next and previous the standard media controls. Newer builds of
     the app can be told to play or pause outright. Older ones only have a pause toggle, so
-    for those play and pause are sent only when they would change something.
+    for those play and pause send the toggle.
     """
 
+    _attr_has_entity_name = True
     _attr_supported_features = (
         MediaPlayerEntityFeature.NEXT_TRACK
         | MediaPlayerEntityFeature.PAUSE
@@ -54,7 +56,9 @@ class ImmichFrameSlideshow(ImmichFrameEntity, MediaPlayerEntity):
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        self._pending_paused = None
+        # A report taken just before a command took effect cannot confirm it
+        if not self._status_predates_last_command():
+            self._pending_paused = None
         super()._handle_coordinator_update()
 
     @property
@@ -133,15 +137,19 @@ class ImmichFrameSlideshow(ImmichFrameEntity, MediaPlayerEntity):
         state = self.state
         if state == MediaPlayerState.OFF:
             # A frame that is off must not have its slideshow started in the dark
-            return
+            raise ServiceValidationError(
+                "The frame's display is off. Turn it on before playing or pausing the slideshow."
+            )
 
         if self._has_explicit_commands:
             if paused:
                 await self._async_send_command("pause", "value=true")
             else:
                 await self._async_send_command("play")
-        elif (state == MediaPlayerState.PAUSED) != paused:
-            # Only a toggle to work with, so send it only if it would change something
+        elif self._reported_paused is None or (state == MediaPlayerState.PAUSED) != paused:
+            # Only a toggle to work with. When the frame reports its state, send it only if it
+            # would change something. When the state is assumed, always send it, so a wrong
+            # guess can be put right by pressing again.
             await self._async_send_command("pause")
         else:
             return

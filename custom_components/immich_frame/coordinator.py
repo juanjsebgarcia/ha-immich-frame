@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import COMMAND_TIMEOUT, CONF_HOST, DEFAULT_PORT, DOMAIN, STATUS_COMMAND
+from .const import CONF_HOST, DEFAULT_PORT, DOMAIN, STATUS_COMMAND, STATUS_TIMEOUT
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,19 +46,27 @@ class ImmichFrameCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=config_entry,
             name=DOMAIN,
             update_interval=SCAN_INTERVAL,
         )
-        self.entry = config_entry
         # None until the frame has answered once, then whether it has /status
         self.supports_status: bool | None = None
+        # Loop time at which the latest fetch started, so entities can tell whether a
+        # report could predate a command they have just sent
+        self.last_fetch_started = 0.0
+        self._first_update = True
 
     async def _async_update_data(self) -> dict[str, Any] | None:
-        url = f"{build_base_url(self.entry.data[CONF_HOST])}/{STATUS_COMMAND}"
+        first_update = self._first_update
+        self._first_update = False
+        self.last_fetch_started = self.hass.loop.time()
+
+        url = f"{build_base_url(self.config_entry.data[CONF_HOST])}/{STATUS_COMMAND}"
         session = async_get_clientsession(self.hass)
 
         try:
-            async with asyncio.timeout(COMMAND_TIMEOUT):
+            async with asyncio.timeout(STATUS_TIMEOUT):
                 async with session.get(url) as response:
                     if response.status == 404:
                         self.supports_status = False
@@ -74,6 +82,11 @@ class ImmichFrameCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         if not isinstance(data, dict):
             self.supports_status = False
             return None
+
+        if self.supports_status is not True and not first_update:
+            # The status-only entities are added at setup, so a frame that was offline
+            # then, or has just gained /status, needs a reload to get them
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
 
         self.supports_status = True
         return data

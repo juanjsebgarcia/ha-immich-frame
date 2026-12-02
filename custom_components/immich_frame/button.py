@@ -44,6 +44,7 @@ async def async_setup_entry(
 class ImmichFrameButton(ImmichFrameEntity, ButtonEntity):
     """Immich Frame button entity."""
 
+    _attr_has_entity_name = True
     entity_description: ButtonEntityDescription
 
     def __init__(
